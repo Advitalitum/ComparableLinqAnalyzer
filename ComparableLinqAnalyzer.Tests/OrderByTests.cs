@@ -63,6 +63,34 @@ public class NotComparable
     }
 
     [Fact]
+    public async Task OrderByWithDefaultComparerAndNonComparableKey_AlertDiagnostic()
+    {
+        const string text = @"
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var ordered = items.OrderBy(i => i, Comparer<NotComparable>.Default);
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        var expected = Verifier.Diagnostic("CLA0001")
+            .WithSpan(10, 23, 10, 77)
+            .WithArguments("NotComparable", "OrderBy");
+        await Verifier.VerifyAnalyzerAsync(text, expected).ConfigureAwait(false);
+    }
+
+    [Fact]
     public async Task OrderByWithNullComparerAndNonComparableKey_AlertDiagnostic()
     {
         const string text = @"

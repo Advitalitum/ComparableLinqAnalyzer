@@ -228,4 +228,86 @@ public struct ImplementsComparableStruct : IComparable
 
         await Verifier.VerifyAnalyzerAsync(text).ConfigureAwait(false);
     }
+
+    [Fact]
+    public async Task MaxWithDefaultComparerAndNonComparableElement_AlertDiagnostic()
+    {
+        const string text = @"
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var max = items.Max(Comparer<NotComparable>.Default);
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        var expected = Verifier.Diagnostic("CLA0001")
+            .WithSpan(10, 19, 10, 61)
+            .WithArguments("NotComparable", "Max");
+        await Verifier.VerifyAnalyzerAsync(text, expected).ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task MaxWithNullComparerAndNonComparableElement_AlertDiagnostic()
+    {
+        const string text = @"
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var max = items.Max((IComparer<NotComparable>)null);
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        var expected = Verifier.Diagnostic("CLA0001")
+            .WithSpan(10, 19, 10, 60)
+            .WithArguments("NotComparable", "Max");
+        await Verifier.VerifyAnalyzerAsync(text, expected).ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task MaxWithRealComparerAndNonComparableElement_NoDiagnostic()
+    {
+        const string text = @"
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var max = items.Max(Comparer<NotComparable>.Create((x, y) => x.Value.CompareTo(y.Value)));
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        await Verifier.VerifyAnalyzerAsync(text).ConfigureAwait(false);
+    }
 }

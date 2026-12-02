@@ -46,8 +46,10 @@ public class OrderUsage
         var sixthDesc = implementingGenericComparableStruct.OrderDescending(); // ok
 
         // Overloads with a comparer
-        var withComparer = notComparable.Order(Comparer<NotComparable>.Default); // ok - real comparer
-        var withComparerDesc = notComparable.OrderDescending(Comparer<NotComparable>.Default); // ok - real comparer
+        var withComparer = notComparable.Order(Comparer<NotComparable>.Create((x, y) => x.Value.CompareTo(y.Value))); // ok - real comparer
+        var withComparerDesc = notComparable.OrderDescending(Comparer<NotComparable>.Create((x, y) => x.Value.CompareTo(y.Value))); // ok - real comparer
+        var withDefaultComparer = notComparable.Order(Comparer<NotComparable>.Default); // diagnostic - Comparer<T>.Default compares via the key's CompareTo
+        var withDefaultComparerDesc = notComparable.OrderDescending(Comparer<NotComparable>.Default); // diagnostic - Comparer<T>.Default compares via the key's CompareTo
         var withNullComparer = notComparable.Order(null); // diagnostic - falls back to Comparer<T>.Default
         var withNullComparerDesc = notComparable.OrderDescending(null); // diagnostic - falls back to Comparer<T>.Default
     }

@@ -31,7 +31,7 @@ public class MaxUsage
         var implementingGenericComparableStruct = new List<GenericComparableStruct>();
         var sixth = implementingGenericComparableStruct.Max(); // ok
 
-        // Overload with a selector (not analyzed)
+        // Overload with a selector - the selector result is compared
         var withSelector = notComparable.Max(i => i.Value); // ok
     }
 }

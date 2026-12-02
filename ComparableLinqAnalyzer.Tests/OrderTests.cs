@@ -188,7 +188,7 @@ public class Program
     public void Main()
     {
         var items = new List<NotComparable>();
-        var ordered = items.Order(Comparer<NotComparable>.Default);
+        var ordered = items.Order(Comparer<NotComparable>.Create((x, y) => x.Value.CompareTo(y.Value)));
     }
 }
 
@@ -199,6 +199,34 @@ public class NotComparable
 ";
 
         await Verifier.VerifyAnalyzerAsync(text).ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task OrderWithDefaultComparerAndNonComparableElement_AlertDiagnostic()
+    {
+        const string text = @"
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var ordered = items.Order(Comparer<NotComparable>.Default);
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        var expected = Verifier.Diagnostic("CLA0001")
+            .WithSpan(10, 23, 10, 67)
+            .WithArguments("NotComparable", "Order");
+        await Verifier.VerifyAnalyzerAsync(text, expected).ConfigureAwait(false);
     }
 
     [Fact]
@@ -241,7 +269,7 @@ public class Program
     public void Main()
     {
         var items = new List<NotComparable>();
-        var ordered = items.OrderDescending(Comparer<NotComparable>.Default);
+        var ordered = items.OrderDescending(Comparer<NotComparable>.Create((x, y) => x.Value.CompareTo(y.Value)));
     }
 }
 
@@ -252,6 +280,34 @@ public class NotComparable
 ";
 
         await Verifier.VerifyAnalyzerAsync(text).ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task OrderDescendingWithDefaultComparerAndNonComparableElement_AlertDiagnostic()
+    {
+        const string text = @"
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var ordered = items.OrderDescending(Comparer<NotComparable>.Default);
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        var expected = Verifier.Diagnostic("CLA0001")
+            .WithSpan(10, 23, 10, 77)
+            .WithArguments("NotComparable", "OrderDescending");
+        await Verifier.VerifyAnalyzerAsync(text, expected).ConfigureAwait(false);
     }
 
     [Fact]

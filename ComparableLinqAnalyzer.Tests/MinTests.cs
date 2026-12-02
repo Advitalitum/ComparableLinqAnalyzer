@@ -256,4 +256,114 @@ public struct ImplementsComparableStruct : IComparable
 
         await Verifier.VerifyAnalyzerAsync(text).ConfigureAwait(false);
     }
+
+    [Fact]
+    public async Task MinWithNullComparerAndNonComparableElement_AlertDiagnostic()
+    {
+        const string text = @"
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var min = items.Min((IComparer<NotComparable>)null);
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        var expected = Verifier.Diagnostic("CLA0001")
+            .WithSpan(10, 19, 10, 60)
+            .WithArguments("NotComparable", "Min");
+        await Verifier.VerifyAnalyzerAsync(text, expected).ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task MinWithDefaultLiteralComparerAndNonComparableElement_AlertDiagnostic()
+    {
+        const string text = @"
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var min = items.Min((IComparer<NotComparable>)default);
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        var expected = Verifier.Diagnostic("CLA0001")
+            .WithSpan(10, 19, 10, 63)
+            .WithArguments("NotComparable", "Min");
+        await Verifier.VerifyAnalyzerAsync(text, expected).ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task MinWithRealComparerAndNonComparableElement_NoDiagnostic()
+    {
+        const string text = @"
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var min = items.Min(Comparer<NotComparable>.Create((x, y) => x.Value.CompareTo(y.Value)));
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        await Verifier.VerifyAnalyzerAsync(text).ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task MinWithDefaultComparerAndNonComparableElement_AlertDiagnostic()
+    {
+        const string text = @"
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public void Main()
+    {
+        var items = new List<NotComparable>();
+        var min = items.Min(Comparer<NotComparable>.Default);
+    }
+}
+
+public class NotComparable
+{
+    public int Value { get; set; }
+}
+";
+
+        var expected = Verifier.Diagnostic("CLA0001")
+            .WithSpan(10, 19, 10, 61)
+            .WithArguments("NotComparable", "Min");
+        await Verifier.VerifyAnalyzerAsync(text, expected).ConfigureAwait(false);
+    }
 }

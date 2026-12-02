@@ -31,7 +31,7 @@ public class MinUsage
         var implementingGenericComparableStruct = new List<GenericComparableStruct>();
         var sixth = implementingGenericComparableStruct.Min(); // ok
 
-        // Overload with a selector (not analyzed)
+        // Overload with a selector - the selector result is compared
         var withSelector = notComparable.Min(i => i.Value); // ok
     }
 }

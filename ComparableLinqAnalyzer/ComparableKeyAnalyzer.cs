@@ -96,9 +96,10 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
         return result;
     }
 
-    // Determines whether the comparer overload was passed a literal null (or default). In such
-    // case comparison is done with Comparer<T>.Default, so the key type must still be comparable.
-    private static bool HasNullComparerArgument(IMethodSymbol methodSymbol, IInvocationOperation invocationOperation, LinqSymbols linqSymbols)
+    // Determines whether the passed comparer does not control the comparison: no comparer at all,
+    // a literal null/default, or an explicit Comparer<T>.Default. In all these cases the runtime
+    // compares elements via the type's own CompareTo, so the key type must still be comparable.
+    private static bool HasDefaultComparerArgument(IMethodSymbol methodSymbol, IInvocationOperation invocationOperation, LinqSymbols linqSymbols)
     {
         // All analyzed comparer overloads have at least two parameters (source + comparer).
         if (methodSymbol.Parameters.Length < 2)
@@ -110,7 +111,24 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
             .Select((parameter, index) => (Parameter: parameter, Index: index))
             .Where(item => IsComparerType(item.Parameter, linqSymbols))
             .Select(item => invocationOperation.Arguments[item.Index].Value)
-            .Any(argumentValue => argumentValue.ConstantValue is { HasValue: true, Value: null });
+            .Any(argumentValue => IsDefaultComparerValue(argumentValue: argumentValue, linqSymbols: linqSymbols));
+
+        return result;
+    }
+
+    private static bool IsDefaultComparerValue(IOperation argumentValue, LinqSymbols linqSymbols)
+    {
+        if (argumentValue.ConstantValue is { HasValue: true, Value: null })
+        {
+            return true;
+        }
+
+        IOperation value = argumentValue is IConversionOperation conversion ? conversion.Operand : argumentValue;
+
+        bool result = value is IPropertyReferenceOperation propertyReference
+            && propertyReference.Property.Name == "Default"
+            && linqSymbols.ComparerClass is not null
+            && SymbolEqualityComparer.Default.Equals(propertyReference.Property.ContainingType?.OriginalDefinition, linqSymbols.ComparerClass);
 
         return result;
     }
@@ -130,10 +148,11 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
 
     // The comparer overload has three parameters. With a real comparer comparison is controlled
     // by the caller, so the key does not need to be comparable. But when the comparer is a
-    // literal null, Comparer<T>.Default is used at runtime and the key must still be comparable.
+    // literal null or Comparer<T>.Default, comparison goes through the key's CompareTo and the key
+    // must still be comparable.
     private static ITypeSymbol? GetKeySelectorTarget(IMethodSymbol methodSymbol, IInvocationOperation invocationOperation, LinqSymbols linqSymbols)
     {
-        if (methodSymbol.Parameters.Length >= 3 && !HasNullComparerArgument(methodSymbol: methodSymbol, invocationOperation: invocationOperation, linqSymbols: linqSymbols))
+        if (methodSymbol.Parameters.Length >= 3 && !HasDefaultComparerArgument(methodSymbol: methodSymbol, invocationOperation: invocationOperation, linqSymbols: linqSymbols))
         {
             return null;
         }
@@ -149,10 +168,11 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
     }
 
     // Order/OrderDescending comparer overload has two parameters. As with the key selector
-    // above, it is analyzed only when the comparer is a literal null.
+    // above, it is analyzed only when the comparer does not control the comparison (null or
+    // Comparer<T>.Default).
     private static ITypeSymbol? GetElementTarget(IMethodSymbol methodSymbol, IInvocationOperation invocationOperation, LinqSymbols linqSymbols)
     {
-        if (methodSymbol.Parameters.Length >= 2 && !HasNullComparerArgument(methodSymbol: methodSymbol, invocationOperation: invocationOperation, linqSymbols: linqSymbols))
+        if (methodSymbol.Parameters.Length >= 2 && !HasDefaultComparerArgument(methodSymbol: methodSymbol, invocationOperation: invocationOperation, linqSymbols: linqSymbols))
         {
             return null;
         }
@@ -168,9 +188,9 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
     }
 
     // Min/Max also have comparer overloads: (source, comparer). A real comparer makes the element
-    // valid regardless of comparability, so the element is analyzed only when the comparer is
-    // literal null (Comparer<T>.Default) or there is no comparer at all. Selector overloads
-    // (source, Func<TSource,TResult>) compare TResult - the selector result. For the selector
+    // valid regardless of comparability, so the element is analyzed only when the comparer does not
+    // control the comparison (null or Comparer<T>.Default) or there is no comparer at all. Selector
+    // overloads (source, Func<TSource,TResult>) compare TResult - the selector result. For the selector
     // overloads TResult may be a separate type argument or fixed inside the Func delegate
     // (e.g. Min<TSource>(source, Func<TSource,int>)), so it is always read from the delegate.
     private static ITypeSymbol? GetMinMaxTarget(IMethodSymbol methodSymbol, IInvocationOperation invocationOperation, LinqSymbols linqSymbols)
@@ -192,7 +212,7 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
             return null;
         }
 
-        if (methodSymbol.Parameters.Any(parameter => IsComparerType(parameter, linqSymbols)) && !HasNullComparerArgument(methodSymbol: methodSymbol, invocationOperation: invocationOperation, linqSymbols: linqSymbols))
+        if (methodSymbol.Parameters.Any(parameter => IsComparerType(parameter, linqSymbols)) && !HasDefaultComparerArgument(methodSymbol: methodSymbol, invocationOperation: invocationOperation, linqSymbols: linqSymbols))
         {
             return null;
         }
@@ -213,8 +233,8 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
 
     private static bool IsComparerType(IParameterSymbol parameter, LinqSymbols linqSymbols)
     {
-        bool result = linqSymbols.Comparer is not null
-            && SymbolEqualityComparer.Default.Equals(parameter.Type.OriginalDefinition, linqSymbols.Comparer);
+        bool result = linqSymbols.ComparerInterface is not null
+            && SymbolEqualityComparer.Default.Equals(parameter.Type.OriginalDefinition, linqSymbols.ComparerInterface);
 
         return result;
     }
@@ -273,7 +293,8 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
     {
         var result = new LinqSymbols(
             enumerable: compilation.GetTypeByMetadataName("System.Linq.Enumerable"),
-            comparer: compilation.GetTypeByMetadataName("System.Collections.Generic.IComparer`1"),
+            comparerInterface: compilation.GetTypeByMetadataName("System.Collections.Generic.IComparer`1"),
+            comparerClass: compilation.GetTypeByMetadataName("System.Collections.Generic.Comparer`1"),
             func: compilation.GetTypeByMetadataName("System.Func`2"));
 
         return result;
@@ -283,17 +304,21 @@ public sealed class ComparableKeyAnalyzer : DiagnosticAnalyzer
     {
         public INamedTypeSymbol? Enumerable { get; }
 
-        public INamedTypeSymbol? Comparer { get; }
+        public INamedTypeSymbol? ComparerInterface { get; }
+
+        public INamedTypeSymbol? ComparerClass { get; }
 
         public INamedTypeSymbol? Func { get; }
 
         public LinqSymbols(
             INamedTypeSymbol? enumerable,
-            INamedTypeSymbol? comparer,
+            INamedTypeSymbol? comparerInterface,
+            INamedTypeSymbol? comparerClass,
             INamedTypeSymbol? func)
         {
             Enumerable = enumerable;
-            Comparer = comparer;
+            ComparerInterface = comparerInterface;
+            ComparerClass = comparerClass;
             Func = func;
         }
     }
