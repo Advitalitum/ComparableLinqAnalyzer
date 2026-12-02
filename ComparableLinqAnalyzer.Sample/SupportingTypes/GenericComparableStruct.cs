@@ -2,7 +2,7 @@ using System;
 
 namespace ComparableLinqAnalyzer.Sample;
 
-public struct GenericComparableStruct : IComparable<GenericComparableStruct>
+public record struct GenericComparableStruct : IComparable<GenericComparableStruct>
 {
     public int Value { get; set; }
 

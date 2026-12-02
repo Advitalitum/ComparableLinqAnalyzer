@@ -1,6 +1,6 @@
 namespace ComparableLinqAnalyzer.Sample;
 
-public struct NonComparableStruct
+public record struct NonComparableStruct
 {
     public int Value { get; set; }
 }
